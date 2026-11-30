@@ -1189,6 +1189,9 @@ var CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTcz8_Y3LS531YGoc
 var AUTO_REFRESH_MS = 300000; // 5 minutes
 
 var ALL_RECORDS = [];
+// one person written two ways in the sheet: always shown under one name (left: as typed, right: shown)
+var NAME_ALIASES = { 'SHIVRAJ': 'SHIVRAJ PAL' };
+function canonName(v){ var s = String(v == null ? '' : v).trim(); var k = s.toUpperCase().replace(/\s+/g, ' '); return NAME_ALIASES[k] || s; }
 var RAW_HEADERS = [], RAW_ROW_OF = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
 var MACHINES = [];
 var ALL_DATES = [];
@@ -1301,9 +1304,9 @@ function parseCSVToRecords(text){
       machine: machine,
       shift: idxShift>-1 ? (row[idxShift]||'').trim() : '',
       date: rowDate,
-      operator: (idxOperator>-1 ? (row[idxOperator]||'').trim() : '') || null,
+      operator: (idxOperator>-1 ? canonName(row[idxOperator]) : '') || null,
       qty: qty, wt: wt, rejKg: rejKg, dt: dt, plan: plan, dqty: dqty, dwt: dwt,
-      sup: idxSup>-1 ? (row[idxSup]||'').trim() : '',
+      sup: idxSup>-1 ? canonName(row[idxSup]) : '',
       rejPct: wt > 0 ? safeDiv(rejKg, wt) * 100 : null
     });
     if(RAW_ROW_OF) RAW_ROW_OF.set(out[out.length-1], row);
@@ -2862,7 +2865,7 @@ document.querySelectorAll('#prevOverlay .pd-chips button').forEach(function(b){
       var row = RAW_ROW_OF && RAW_ROW_OF.get(r); if(!row) return;
       // skip empty placeholder rows (only machine / shift / date filled in)
       if(!keep.some(function(i){ return i !== idxDate && !/machine|product|shift/i.test(RAW_HEADERS[i]) && String(row[i] == null ? '' : row[i]).trim() !== ''; })) return;
-      raw.push(keep.map(function(i){ return i === idxDate ? D(r.date) : numOrText(row[i]); }));
+      raw.push(keep.map(function(i){ return i === idxDate ? D(r.date) : /operator|supervisor/i.test(RAW_HEADERS[i]) ? (canonName(row[i]) || null) : numOrText(row[i]); }));
     });
     var sheets = [
       {name:'Summary', rows:summary, widths:[22, 22, 18]},
