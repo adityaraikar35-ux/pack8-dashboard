@@ -332,6 +332,12 @@ tr.clickable{cursor:pointer}
 #pdKpis{padding:16px 22px 0;margin-bottom:0;grid-template-columns:repeat(6,minmax(0,1fr))}
 #pdKpis .kpi{box-shadow:none;background:#f7f9fc}
 .pd-count{padding:12px 22px 0;font-size:12px;color:var(--ink-3)}
+.pd-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-right:22px}
+.pd-bar .pd-count{flex:1;min-width:0}
+.pd-xl{height:36px;border-radius:18px;padding:0 16px;font-weight:600;margin-top:12px}
+.pd-xl .ico{color:#fff}
+.pd-xl:disabled{opacity:.5;cursor:default}
+@media(max-width:600px){.pd-bar{padding-right:16px}.pd-xl{width:100%;justify-content:center;margin-left:16px}}
 .pd-table{margin:10px 22px 22px}
 
 /* ---------- phone drawer ---------- */
@@ -863,7 +869,7 @@ tbody tr:nth-child(-n+30){animation:rowIn .45s var(--ease) both}
           <label>Operator<select id="pd-op"></select></label>
         </div>
         <div class="kpi-grid" id="pdKpis"></div>
-        <div class="pd-count" id="pdCount"></div>
+        <div class="pd-bar"><div class="pd-count" id="pdCount"></div><button class="btn primary pd-xl" id="pdExcel" type="button" title="Download what is shown here as an Excel file"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Download Excel</button></div>
         <div class="table-wrap pd-table">
           <table>
             <thead><tr><th>Date</th><th>Machine</th><th>Shift</th><th>Supervisor</th><th>Operator</th><th>Plan</th><th>Units</th><th>Efficiency %</th><th>Weight (Kg)</th><th>Rej (Kg)</th><th>Rej %</th><th>DT (Hrs)</th></tr></thead>
@@ -1183,6 +1189,7 @@ var CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTcz8_Y3LS531YGoc
 var AUTO_REFRESH_MS = 300000; // 5 minutes
 
 var ALL_RECORDS = [];
+var RAW_HEADERS = [], RAW_ROW_OF = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
 var MACHINES = [];
 var ALL_DATES = [];
 var MIN_DATE = null, MAX_DATE = null;
@@ -1263,6 +1270,7 @@ function parseCSVToRecords(text){
   var rows = parseCSV(text);
   if(!rows.length) return [];
   var headers = rows[0];
+  RAW_HEADERS = headers.slice();
   var idxMachine = colIndex(headers, function(h){ return h.indexOf('machine')!==-1 || h.indexOf('product')!==-1; });
   var idxShift = colIndex(headers, function(h){ return h.indexOf('shift')!==-1; });
   var idxDate = colIndex(headers, function(h){ return h.indexOf('date')!==-1; });
@@ -1298,6 +1306,7 @@ function parseCSVToRecords(text){
       sup: idxSup>-1 ? (row[idxSup]||'').trim() : '',
       rejPct: wt > 0 ? safeDiv(rejKg, wt) * 100 : null
     });
+    if(RAW_ROW_OF) RAW_ROW_OF.set(out[out.length-1], row);
   }
   return out;
 }
@@ -2739,7 +2748,9 @@ function renderPrev(){
   body.innerHTML = rows.length ? rows.map(function(g){ return '<tr>'+rowCells(g,true)+'</tr>'; }).join('')
     : '<tr><td colspan="12" class="empty-msg">No data for the selected filters.</td></tr>';
   document.getElementById('pdCount').textContent = rows.length + ' rows · ' + from + ' → ' + to;
+  PD_LAST = {recs:recs, rows:rows, s:s, eff:planStats(recs).eff, from:from, to:to, m:m, sh:sh, su:su, op:op};
 }
+var PD_LAST = null;
 document.getElementById('btnPrevData').addEventListener('click', openPrev);
 document.getElementById('prevClose').addEventListener('click', closePrev);
 document.getElementById('prevOverlay').addEventListener('click', function(e){ if(e.target === this) closePrev(); });
@@ -2750,6 +2761,127 @@ document.querySelectorAll('#prevOverlay .pd-chips button').forEach(function(b){
 ['pd-from','pd-to','pd-machine','pd-shift','pd-sup','pd-op'].forEach(function(id){
   document.getElementById(id).addEventListener('change', function(){ setPdChip(null); renderPrev(); });
 });
+
+// ================= Previous Data: Download Excel =================
+// A real .xlsx built in the browser (no library, nothing sent anywhere) from what Previous Data shows.
+(function(){
+  var CRC = (function(){ var t = [], c; for(var n = 0; n < 256; n++){ c = n; for(var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b){ var c = 0xFFFFFFFF; for(var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  var enc = new TextEncoder();
+  function zip(files){ // stored (uncompressed) zip
+    var parts = [], central = [], off = 0;
+    function u16(v){ return [v & 255, (v >>> 8) & 255]; }
+    function u32(v){ return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+    files.forEach(function(f){
+      var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      var common = [].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+      var local = new Uint8Array([].concat(u32(0x04034b50), common));
+      parts.push(local, name, data);
+      central.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), common, u16(0), u16(0), u16(0), u32(0), u32(off))), name);
+      off += local.length + name.length + data.length;
+    });
+    var csize = central.reduce(function(a, p){ return a + p.length; }, 0);
+    var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(csize), u32(off), u16(0)));
+    return new Blob(parts.concat(central, [end]), {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ''); }
+  function col(i){ var s = ''; i++; while(i > 0){ var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  // cell: number, string, null, or {v, s} with s = style (1 header, 2 date, 3 total, 4 title, 5 total number)
+  function dateSerial(iso){ var p = iso.split('-'); return (Date.UTC(+p[0], +p[1] - 1, +p[2]) - Date.UTC(1899, 11, 30)) / 86400000; }
+  function sheetXml(rows, widths, opt){
+    opt = opt || {};
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+    if(opt.freeze) x += '<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + opt.freeze + '" topLeftCell="A' + (opt.freeze + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+    x += '<cols>' + widths.map(function(w, i){ return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>';
+    rows.forEach(function(r, ri){
+      x += '<row r="' + (ri + 1) + '">';
+      r.forEach(function(c, ci){
+        if(c === null || c === undefined || c === '') return;
+        var v = c, s = 0;
+        if(typeof c === 'object'){ v = c.v; s = c.s || 0; if(v === null || v === undefined) return; }
+        var ref = col(ci) + (ri + 1), st = s ? ' s="' + s + '"' : '';
+        if(typeof v === 'number' && isFinite(v)) x += '<c r="' + ref + '"' + st + '><v>' + (Math.round(v * 100) / 100) + '</v></c>';
+        else x += '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+      });
+      x += '</row>';
+    });
+    x += '</sheetData>';
+    if(opt.filter) x += '<autoFilter ref="' + opt.filter + '"/>';
+    return x + '</worksheet>';
+  }
+  function workbook(sheets){
+    var ns = 'http://schemas.openxmlformats.org/', files = [];
+    files.push({name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="' + ns + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets.map(function(s, i){ return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'});
+    files.push({name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + ns + 'package/2006/relationships"><Relationship Id="rId1" Type="' + ns + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'});
+    files.push({name:'xl/workbook.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="' + ns + 'spreadsheetml/2006/main" xmlns:r="' + ns + 'officeDocument/2006/relationships"><sheets>' +
+      sheets.map(function(s, i){ return '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets>' +
+      (sheets.some(function(s){ return s.opt && s.opt.filter; }) ? '<definedNames>' + sheets.map(function(s, i){ return s.opt && s.opt.filter ? '<definedName name="_xlnm._FilterDatabase" localSheetId="' + i + '" hidden="1">\'' + esc(s.name) + '\'!' + s.opt.filter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2') + '</definedName>' : ''; }).join('') + '</definedNames>' : '') + '</workbook>'});
+    files.push({name:'xl/_rels/workbook.xml.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + ns + 'package/2006/relationships">' +
+      sheets.map(function(s, i){ return '<Relationship Id="rId' + (i + 1) + '" Type="' + ns + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+      '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + ns + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'});
+    files.push({name:'xl/styles.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="' + ns + 'spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd-mmm-yyyy"/></numFmts>' +
+      '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0A6FE5"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0A6FE5"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F1FD"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'});
+    sheets.forEach(function(s, i){ files.push({name:'xl/worksheets/sheet' + (i + 1) + '.xml', data:sheetXml(s.rows, s.widths, s.opt)}); });
+    return zip(files);
+  }
+  function H(v){ return {v:v, s:1}; }
+  function T(v){ return {v:v, s:3}; }
+  function D(iso){ return iso ? {v:dateSerial(iso), s:2} : null; }
+  function numOrText(v){ var s = String(v == null ? '' : v).trim(); if(s === '') return null; var n = s.replace(/,/g, ''); return /^-?\d+(\.\d+)?$/.test(n) ? parseFloat(n) : s; }
+  function build(){
+    var L = PD_LAST; if(!L) return null;
+    var tot = L.rows.reduce(function(a, g){ a.plan += g.plan; a.dq += g.dq; a.dw += g.dw; a.rejKg += g.rejKg; a.dt += g.dt; return a; }, {plan:0, dq:0, dw:0, rejKg:0, dt:0});
+    var now = new Date(), stamp = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    var summary = [
+      [{v:'PACK8 Production - Previous Data', s:4}], [],
+      [{v:'Downloaded', s:5}, stamp],
+      [{v:'From', s:5}, D(L.from)], [{v:'To', s:5}, D(L.to)],
+      [{v:'Machine', s:5}, L.m ? dispName(L.m) : 'All machines'], [{v:'Shift', s:5}, L.sh || 'All shifts'],
+      [{v:'Supervisor', s:5}, L.su || 'All supervisors'], [{v:'Operator', s:5}, L.op || 'All operators'], [],
+      [H('Figure'), H('Value'), H('Unit')],
+      ['Units', L.s.qty, 'units'], ['Weight', L.s.wt, 'kg'], ['Rejection', L.s.rejKg, 'kg'],
+      ['Rejection %', L.s.rejPct, '%'], ['Downtime', L.s.dt, 'hrs'], ['Efficiency', L.eff, '% (Act / Plan)'],
+      ['Production rows', L.rows.length, 'rows'], ['Sheet rows', L.recs.length, 'rows']
+    ];
+    var head = ['Date', 'Machine', 'Shift', 'Supervisor', 'Operator', 'Plan', 'Units', 'Efficiency %', 'Weight (Kg)', 'Rej (Kg)', 'Rej %', 'DT (Hrs)'];
+    var prod = [head.map(H)].concat(L.rows.map(function(g){
+      return [D(g.date), dispName(g.machine), g.shift, g.sup || '', g.operator || '', g.plan > 0 ? g.plan : null, g.dq,
+        g.plan > 0 ? g.qty / g.plan * 100 : null, g.dw, g.rejKg, g.rejPct, g.dt];
+    }));
+    if(L.rows.length) prod.push([T('Total'), T(L.rows.length + ' rows'), T(''), T(''), T(''), T(tot.plan || null), T(tot.dq), T(L.eff), T(tot.dw), T(tot.rejKg), T(L.s.rejPct), T(tot.dt)]);
+    // every matching row of the sheet, all its columns as entered
+    var keep = [], idxDate = -1;
+    RAW_HEADERS.forEach(function(h, i){ var t = String(h || '').trim(); if(t && t.indexOf('<-') !== 0){ keep.push(i); if(idxDate < 0 && /date/i.test(t)) idxDate = i; } });
+    var raw = [keep.map(function(i){ return H(String(RAW_HEADERS[i]).trim()); })];
+    L.recs.slice().sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function(r){
+      var row = RAW_ROW_OF && RAW_ROW_OF.get(r); if(!row) return;
+      // skip empty placeholder rows (only machine / shift / date filled in)
+      if(!keep.some(function(i){ return i !== idxDate && !/machine|product|shift/i.test(RAW_HEADERS[i]) && String(row[i] == null ? '' : row[i]).trim() !== ''; })) return;
+      raw.push(keep.map(function(i){ return i === idxDate ? D(r.date) : numOrText(row[i]); }));
+    });
+    var sheets = [
+      {name:'Summary', rows:summary, widths:[22, 22, 18]},
+      {name:'Production', rows:prod, widths:[13, 24, 10, 18, 22, 10, 10, 13, 12, 10, 9, 10], opt:{freeze:1, filter:'A1:L' + Math.max(1, L.rows.length + 1)}}
+    ];
+    if(keep.length && raw.length > 1) sheets.push({name:'Sheet rows', rows:raw, widths:keep.map(function(i){ return Math.min(40, Math.max(10, String(RAW_HEADERS[i]).trim().length + 4)); }), opt:{freeze:1, filter:'A1:' + col(keep.length - 1) + raw.length}});
+    var name = 'PACK8_Production_' + L.from + (L.to !== L.from ? '_to_' + L.to : '') + [L.m && dispName(L.m), L.sh, L.su, L.op].filter(Boolean).map(function(s){ return '_' + s; }).join('');
+    return {blob:workbook(sheets), file:name.replace(/[^A-Za-z0-9_\-]+/g, '-').replace(/-+/g, '-') + '.xlsx'};
+  }
+  var btn = document.getElementById('pdExcel');
+  if(!btn) return;
+  btn.addEventListener('click', function(){
+    var out = build(); if(!out) return;
+    var a = document.createElement('a'), url = URL.createObjectURL(out.blob);
+    a.href = url; a.download = out.file; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+  });
+  window.pack8PrevExcel = build; // used by the local test only
+})();
 
 
 // ================= v7: plan / efficiency charts =================
