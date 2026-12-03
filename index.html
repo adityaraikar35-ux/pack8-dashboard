@@ -646,6 +646,7 @@ tbody tr:nth-child(-n+30){animation:rowIn .45s var(--ease) both}
       </div>
       <div class="header-right">
         <div class="pill" id="dataError" style="display:none;"></div>
+        <button class="pill vis-pill" id="visPill" type="button" title="Who has the dashboard open"><span class="vis-dot"></span><span id="visCount">&ndash;</span> online</button>
         <button class="btn primary" id="btnRefresh" type="button">Refresh</button>
         <div class="clock" id="liveClock">--:--:--</div>
         <button class="icon-btn" type="button" title="Notifications" aria-label="Notifications"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg></button>
@@ -3661,6 +3662,77 @@ new MutationObserver(function(list){
 })
   .observe(document.querySelector('.content'), {childList:true, subtree:true});
 document.querySelectorAll('table:not(.st-tbl)').forEach(alignTable);
+})();
+</script>
+
+<style>
+.vis-pill{cursor:pointer;border:1px solid rgba(0,0,0,.08);background:#fff;border-radius:980px;padding:6px 12px;font-weight:600;color:#1d1d1f}
+.vis-pill:hover{background:#f5f5f7}
+.vis-dot{width:8px;height:8px;border-radius:50%;background:#34c759;box-shadow:0 0 0 0 rgba(52,199,89,.6);animation:visPulse 2s infinite}
+@keyframes visPulse{0%{box-shadow:0 0 0 0 rgba(52,199,89,.55)}70%{box-shadow:0 0 0 8px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
+#visPanel{position:fixed;top:72px;right:16px;width:min(420px,calc(100vw - 32px));max-height:75vh;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.18);z-index:9999;display:none;font-size:13px;color:#1d1d1f}
+#visPanel.open{display:block}
+#visPanel h4{margin:0;padding:14px 16px 6px;font-size:13px;color:#6e6e73;text-transform:uppercase;letter-spacing:.04em}
+#visPanel .vrow{display:flex;gap:10px;align-items:center;padding:9px 16px;border-top:1px solid #f0f0f2}
+#visPanel .vico{font-size:18px;width:24px;text-align:center}
+#visPanel .vmain{flex:1;min-width:0}
+#visPanel .vt{font-weight:600}
+#visPanel .vs{color:#6e6e73;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#visPanel .vme{font-size:11px;background:#e8f2ff;color:#0071e3;border-radius:6px;padding:1px 6px;margin-left:6px}
+#visPanel .vhead{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 4px}
+#visPanel .vhead b{font-size:15px}
+#visPanel .vx{border:0;background:#f5f5f7;border-radius:50%;width:28px;height:28px;cursor:pointer}
+</style>
+<div id="visPanel" role="dialog" aria-label="Dashboard visitors"></div>
+<script>
+/* Dashboard visitors: who has the dashboard open (device info only) */
+(function(){
+  var API='https://script.google.com/macros/s/AKfycbx6xNSVR7GZy2cLz61SGMd7YOhEvj_LYw_deoHVGkFyyOw-hK5Pmw0n4wmsWLj2neiQ/exec';
+  var id; try{id=localStorage.getItem('pack8_vis_id');}catch(e){}
+  if(!id){id='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); try{localStorage.setItem('pack8_vis_id',id);}catch(e){}}
+  var ua=navigator.userAgent||'';
+  var dev=/iPad|Tablet/i.test(ua)||(/Android/i.test(ua)&&!/Mobile/i.test(ua))?'Tablet':(/Mobi|iPhone|Android/i.test(ua)?'Mobile':'Laptop/PC');
+  var br=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/SamsungBrowser/.test(ua)?'Samsung Internet':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'Other';
+  var os=/Windows/.test(ua)?'Windows':/Android/.test(ua)?'Android':/iPhone|iPad|iPod/.test(ua)?'iOS':/Mac OS X/.test(ua)?'macOS':/Linux/.test(ua)?'Linux':'Other';
+  var scr=(screen&&screen.width?screen.width+'x'+screen.height:'');
+  var city=''; try{city=sessionStorage.getItem('pack8_vis_city')||'';}catch(e){}
+  var last=null, opened=false;
+  function page(){var b=document.querySelector('.dept-switch button.on'); return b?b.textContent.trim():'';}
+  function q(a,extra){return API+'?a='+a+'&id='+encodeURIComponent(id)+'&dev='+encodeURIComponent(dev)+'&br='+encodeURIComponent(br)+'&os='+encodeURIComponent(os)+'&scr='+encodeURIComponent(scr)+'&city='+encodeURIComponent(city)+'&page='+encodeURIComponent(page())+(extra||'');}
+  function send(a,extra){return fetch(q(a,extra)).then(function(r){return r.json();}).then(function(d){if(d&&d.ok){last=d;render();}return d;}).catch(function(){});}
+  function ico(d){return d==='Mobile'?'&#128241;':d==='Tablet'?'&#128203;':'&#128187;';}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function ago(ms){var m=Math.round(ms/60000); if(m<1)return 'just now'; if(m<60)return m+' min'; var h=Math.floor(m/60); return h+' h '+(m%60)+' min';}
+  function render(){
+    var c=document.getElementById('visCount'); if(c&&last) c.textContent=last.count;
+    var p=document.getElementById('visPanel'); if(!p||!p.classList.contains('open')||!last) return;
+    var h='<div class="vhead"><b>'+last.count+' device'+(last.count===1?'':'s')+' online now</b><button class="vx" id="visClose" aria-label="Close">&#10005;</button></div><h4>Online now</h4>';
+    (last.online||[]).forEach(function(o){
+      h+='<div class="vrow"><div class="vico">'+ico(o.dev)+'</div><div class="vmain"><div class="vt">'+esc(o.dev||'Device')+' &middot; '+esc(o.br)+(o.id===id?'<span class="vme">This device</span>':'')+'</div><div class="vs">'+esc(o.os)+(o.city?' &middot; '+esc(o.city):'')+(o.page?' &middot; '+esc(o.page):'')+' &middot; open '+ago(last.now-o.since)+'</div></div></div>';
+    });
+    if(last.recent&&last.recent.length){
+      h+='<h4>Recent opens</h4>';
+      last.recent.forEach(function(r){h+='<div class="vrow"><div class="vico">'+ico(r.dev)+'</div><div class="vmain"><div class="vt">'+esc(r.dev)+' &middot; '+esc(r.br)+(r.id===id?'<span class="vme">This device</span>':'')+'</div><div class="vs">'+esc(r.time)+' &middot; '+esc(r.os)+(r.city?' &middot; '+esc(r.city):'')+'</div></div></div>';});
+    }
+    p.innerHTML=h;
+    var x=document.getElementById('visClose'); if(x) x.onclick=function(){p.classList.remove('open');};
+  }
+  function start(){
+    if(opened) return; opened=true;
+    send('open');
+    setInterval(function(){ if(document.visibilityState==='visible') send('ping'); }, 60000);
+    document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') send('ping'); });
+    window.addEventListener('pagehide',function(){ try{navigator.sendBeacon&&navigator.sendBeacon(q('bye'));}catch(e){} });
+  }
+  function init(){
+    var pill=document.getElementById('visPill'), p=document.getElementById('visPanel');
+    if(pill) pill.addEventListener('click',function(e){e.stopPropagation(); p.classList.toggle('open'); if(p.classList.contains('open')){p.innerHTML='<div class="vhead"><b>Loading&hellip;</b></div>'; send('ping','&recent=1');}});
+    document.addEventListener('click',function(e){ if(p.classList.contains('open')&&!p.contains(e.target)&&e.target!==pill) p.classList.remove('open'); });
+    if(city){ start(); return; }
+    var done=false, t=setTimeout(function(){ if(!done){done=true; start();} }, 2500);
+    fetch('https://ipapi.co/json/').then(function(r){return r.json();}).then(function(j){ city=[j.city,j.region].filter(Boolean).join(', '); try{sessionStorage.setItem('pack8_vis_city',city);}catch(e){} }).catch(function(){}).then(function(){ if(!done){done=true; clearTimeout(t); start();} });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();
 </script>
 </body>
