@@ -3700,10 +3700,23 @@ document.querySelectorAll('table:not(.st-tbl)').forEach(alignTable);
   var br=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/SamsungBrowser/.test(ua)?'Samsung Internet':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'Other';
   var os=/Windows/.test(ua)?'Windows':/Android/.test(ua)?'Android':/iPhone|iPad|iPod/.test(ua)?'iOS':/Mac OS X/.test(ua)?'macOS':/Linux/.test(ua)?'Linux':'Other';
   var scr=(screen&&screen.width?screen.width+'x'+screen.height:'');
+  var nm=''; try{nm=localStorage.getItem('pack8_vis_name')||'';}catch(e){}
+  function who(v){var p=String(v.br||'').split('~'); return (p[1]?'<b>'+esc(p[1])+'</b> &middot; ':'')+esc(v.dev||'Device')+' &middot; '+esc(p[0]);}
+  function askName(done){
+    var w=document.createElement('div'); w.id='nameAsk'; w.setAttribute('role','dialog'); w.setAttribute('aria-label','Your name');
+    w.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(16,38,74,.45);display:flex;align-items:center;justify-content:center;padding:20px';
+    w.innerHTML='<form style="background:#fff;border-radius:18px;padding:22px;width:100%;max-width:320px;display:grid;gap:10px;color:#1d1d1f"><b>Enter your name</b><span style="font-size:12px;color:#55606f">Your name and device details are shown in the visitor list to anyone who opens this dashboard.</span><input maxlength="20" autocomplete="name" placeholder="Your name" style="padding:10px 12px;border:1px solid #c9d3e1;border-radius:10px;font-size:16px"><button type="submit" style="padding:10px;border:0;border-radius:10px;background:#0071e3;color:#fff;font-weight:600">Save</button><button type="button" style="border:0;background:none;color:#55606f">Skip</button></form>';
+    document.body.appendChild(w);
+    var f=w.firstChild, i=f.querySelector('input');
+    function end(v){nm=v; try{localStorage.setItem('pack8_vis_name',v||'-');}catch(e){} w.remove(); done();}
+    f.onsubmit=function(e){e.preventDefault(); var v=i.value.replace(/~/g,'').trim(); if(v) end(v); else i.focus();};
+    f.querySelector('button[type=button]').onclick=function(){end('');};
+    i.focus();
+  }
   var city=''; try{city=sessionStorage.getItem('pack8_vis_city')||'';}catch(e){}
   var last=null, opened=false;
   function page(){var b=document.querySelector('.dept-switch button.on'); return b?b.textContent.trim():'';}
-  function q(a,extra){return API+'?a='+a+'&id='+encodeURIComponent(id)+'&dev='+encodeURIComponent(dev)+'&br='+encodeURIComponent(br)+'&os='+encodeURIComponent(os)+'&scr='+encodeURIComponent(scr)+'&city='+encodeURIComponent(city)+'&page='+encodeURIComponent(page())+(extra||'');}
+  function q(a,extra){return API+'?a='+a+'&id='+encodeURIComponent(id)+'&dev='+encodeURIComponent(dev)+'&br='+encodeURIComponent(br+(nm&&nm!=='-'?'~'+nm:''))+'&os='+encodeURIComponent(os)+'&scr='+encodeURIComponent(scr)+'&city='+encodeURIComponent(city)+'&page='+encodeURIComponent(page())+(extra||'');}
   function send(a,extra){return fetch(q(a,extra)).then(function(r){return r.json();}).then(function(d){if(d&&d.ok){last=d;render();}return d;}).catch(function(){});}
   function ico(d){return d==='Mobile'?'&#128241;':d==='Tablet'?'&#128203;':'&#128187;';}
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -3713,16 +3726,17 @@ document.querySelectorAll('table:not(.st-tbl)').forEach(alignTable);
     var p=document.getElementById('visPanel'); if(!p||!p.classList.contains('open')||!last) return;
     var h='<div class="vhead"><b>'+last.count+' device'+(last.count===1?'':'s')+' online now</b><button class="vx" id="visClose" aria-label="Close">&#10005;</button></div><h4>Online now</h4>';
     (last.online||[]).forEach(function(o){
-      h+='<div class="vrow"><div class="vico">'+ico(o.dev)+'</div><div class="vmain"><div class="vt">'+esc(o.dev||'Device')+' &middot; '+esc(o.br)+(o.id===id?'<span class="vme">This device</span>':'')+'</div><div class="vs">'+esc(o.os)+(o.city?' &middot; '+esc(o.city):'')+(o.page?' &middot; '+esc(o.page):'')+' &middot; open '+ago(last.now-o.since)+'</div></div></div>';
+      h+='<div class="vrow"><div class="vico">'+ico(o.dev)+'</div><div class="vmain"><div class="vt">'+who(o)+(o.id===id?'<span class="vme">This device</span>':'')+'</div><div class="vs">'+esc(o.os)+(o.city?' &middot; '+esc(o.city):'')+(o.page?' &middot; '+esc(o.page):'')+' &middot; open '+ago(last.now-o.since)+'</div></div></div>';
     });
     if(last.recent&&last.recent.length){
       h+='<h4>Recent opens</h4>';
-      last.recent.forEach(function(r){h+='<div class="vrow"><div class="vico">'+ico(r.dev)+'</div><div class="vmain"><div class="vt">'+esc(r.dev)+' &middot; '+esc(r.br)+(r.id===id?'<span class="vme">This device</span>':'')+'</div><div class="vs">'+esc(r.time)+' &middot; '+esc(r.os)+(r.city?' &middot; '+esc(r.city):'')+'</div></div></div>';});
+      last.recent.forEach(function(r){h+='<div class="vrow"><div class="vico">'+ico(r.dev)+'</div><div class="vmain"><div class="vt">'+who(r)+(r.id===id?'<span class="vme">This device</span>':'')+'</div><div class="vs">'+esc(r.time)+' &middot; '+esc(r.os)+(r.city?' &middot; '+esc(r.city):'')+'</div></div></div>';});
     }
     p.innerHTML=h;
     var x=document.getElementById('visClose'); if(x) x.onclick=function(){p.classList.remove('open');};
   }
   function start(){
+    if(!nm){ if(!document.getElementById('nameAsk')) askName(start); return; }
     if(opened) return; opened=true;
     send('open');
     setInterval(function(){ if(document.visibilityState==='visible') send('ping'); }, 60000);
