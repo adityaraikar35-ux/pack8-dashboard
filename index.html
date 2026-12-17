@@ -120,6 +120,8 @@ html.dept-stores #storesNav button:first-of-type .ico{color:var(--blue)}
 .dept-switch{display:inline-flex;flex-shrink:0;background:var(--sunk);border-radius:12px;padding:3px;gap:2px}
 .dept-switch button{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:30px;border:0;background:transparent;padding:0 14px;border-radius:9px;font-weight:500;font-size:13px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
 .dept-switch button:hover{color:var(--ink)}
+.dept-switch a{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:30px;padding:0 14px;border-radius:9px;font-weight:500;font-size:13px;color:var(--ink-2);text-decoration:none;white-space:nowrap}
+.dept-switch a:hover{color:var(--ink)}
 .dept-switch button.on{background:var(--card);color:var(--ink);box-shadow:0 3px 8px rgba(16,38,74,.12),0 1px 1px rgba(16,38,74,.06)}
 .dept-switch button.on .ico{color:var(--blue)}
 .search-wrap{position:relative;flex:0 1 340px;min-width:160px}
@@ -639,6 +641,7 @@ tbody tr:nth-child(-n+30){animation:rowIn .45s var(--ease) both}
       <div class="dept-switch" role="tablist" aria-label="Department">
         <button type="button" data-dept="production" class="on"><svg class="ico" aria-hidden="true"><use href="#i-factory"/></svg>Production</button>
         <button type="button" data-dept="stores"><svg class="ico" aria-hidden="true"><use href="#i-warehouse"/></svg>Stores</button>
+        <a href="finsys.html"><svg class="ico" aria-hidden="true"><use href="#i-clipboard-list"/></svg>Finsys Guide</a>
       </div>
       <div class="search-wrap">
         <svg class="ico sico" aria-hidden="true"><use href="#i-search"/></svg>
@@ -3527,7 +3530,7 @@ setInterval(function(){ if(document.documentElement.classList.contains('dept-sto
 
 var start='production';
 if(location.hash==='#stores') start='stores';
-else { try{ if(localStorage.getItem('pack8-dept')==='stores') start='stores'; }catch(e){} }
+else if(location.hash!=='#production'){ try{ if(localStorage.getItem('pack8-dept')==='stores') start='stores'; }catch(e){} }
 setDept(start);
 })();
 </script>
