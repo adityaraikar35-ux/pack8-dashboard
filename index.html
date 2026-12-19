@@ -2820,9 +2820,9 @@ document.querySelectorAll('#prevOverlay .pd-chips button').forEach(function(b){
   }
   function workbook(sheets){
     var ns = 'http://schemas.openxmlformats.org/', files = [];
-    files.push({name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="' + ns + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    files.push({name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="' + ns + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' +
       sheets.map(function(s, i){ return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'});
-    files.push({name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + ns + 'package/2006/relationships"><Relationship Id="rId1" Type="' + ns + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'});
+    files.push({name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + ns + 'package/2006/relationships"><Relationship Id="rId1" Type="' + ns + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="' + ns + 'package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="' + ns + 'officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>'});
     files.push({name:'xl/workbook.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="' + ns + 'spreadsheetml/2006/main" xmlns:r="' + ns + 'officeDocument/2006/relationships"><sheets>' +
       sheets.map(function(s, i){ return '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets>' +
       (sheets.some(function(s){ return s.opt && s.opt.filter; }) ? '<definedNames>' + sheets.map(function(s, i){ return s.opt && s.opt.filter ? '<definedName name="_xlnm._FilterDatabase" localSheetId="' + i + '" hidden="1">\'' + esc(s.name) + '\'!' + s.opt.filter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2') + '</definedName>' : ''; }).join('') + '</definedNames>' : '') + '</workbook>'});
@@ -2835,6 +2835,9 @@ document.querySelectorAll('#prevOverlay .pd-chips button').forEach(function(b){
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
       '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'});
+    var nowIso = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    files.push({name:'docProps/core.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="' + ns + 'package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>PACK8 Production</dc:title><dc:creator>PACK8 Dashboard</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + nowIso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + nowIso + '</dcterms:modified></cp:coreProperties>'});
+    files.push({name:'docProps/app.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="' + ns + 'officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>'});
     sheets.forEach(function(s, i){ files.push({name:'xl/worksheets/sheet' + (i + 1) + '.xml', data:sheetXml(s.rows, s.widths, s.opt)}); });
     return zip(files);
   }
@@ -2883,12 +2886,70 @@ document.querySelectorAll('#prevOverlay .pd-chips button').forEach(function(b){
   }
   var btn = document.getElementById('pdExcel');
   if(!btn) return;
-  btn.addEventListener('click', function(){
-    var out = build(); if(!out) return;
-    var a = document.createElement('a'), url = URL.createObjectURL(out.blob);
-    a.href = url; a.download = out.file; document.body.appendChild(a); a.click(); a.remove();
+  // Download is locked: only someone who knows the password can download, and the
+  // file itself is encrypted with that same password. The password is never stored
+  // here - only a slow PBKDF2 hash of it, so reading this code does not reveal it.
+  var PW_SALT = 'pack8-xl-lock-v1', PW_HASH = 'd6831b22154e39638439bfa2f576bf5d606d3a91b86d92fb3a97bd9871eba370';
+  function pwHash(pw){
+    var e = new TextEncoder();
+    return crypto.subtle.importKey('raw', e.encode(pw), 'PBKDF2', false, ['deriveBits']).then(function(k){
+      return crypto.subtle.deriveBits({name:'PBKDF2', salt:e.encode(PW_SALT), iterations:200000, hash:'SHA-256'}, k, 256);
+    }).then(function(b){ return Array.prototype.map.call(new Uint8Array(b), function(x){ return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  }
+  var libP = null;
+  function loadLib(){
+    if(window.XlsxPopulate) return Promise.resolve(window.XlsxPopulate);
+    if(libP) return libP;
+    libP = new Promise(function(ok, bad){
+      var sc = document.createElement('script'); sc.src = 'xlsx-populate.min.js';
+      sc.onload = function(){ window.XlsxPopulate ? ok(window.XlsxPopulate) : bad(new Error('lib')); };
+      sc.onerror = function(){ libP = null; bad(new Error('lib')); };
+      document.head.appendChild(sc);
+    });
+    return libP;
+  }
+  function save(blob, file){
+    var a = document.createElement('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
-  });
+  }
+  var st = document.createElement('style');
+  st.textContent = '.xlpw-bg{position:fixed;inset:0;z-index:200;background:rgba(0,20,60,.35);display:flex;align-items:center;justify-content:center;padding:16px}' +
+    '.xlpw{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:340px;box-shadow:0 20px 60px -20px rgba(0,20,60,.5)}' +
+    '.xlpw h3{margin:0 0 4px;font-size:16px;font-weight:600}.xlpw p{margin:0 0 14px;font-size:12.5px;color:#86909e}' +
+    '.xlpw input{width:100%;height:38px;padding:0 12px;border:1px solid rgba(16,38,74,.14);border-radius:10px;font-size:14px;outline:0}' +
+    '.xlpw input:focus{border-color:#0071e3;box-shadow:0 0 0 4px rgba(0,113,227,.22)}' +
+    '.xlpw .err{color:#d93a3f;font-size:12.5px;min-height:18px;margin:6px 0 8px}.xlpw .row{display:flex;gap:8px;justify-content:flex-end}';
+  document.head.appendChild(st);
+  function askPw(){
+    var bg = document.createElement('div'); bg.className = 'xlpw-bg';
+    bg.innerHTML = '<form class="xlpw" autocomplete="off"><h3>Download Excel</h3><p>Enter the download password.</p>' +
+      '<input type="password" autocomplete="new-password" aria-label="Password"><div class="err"></div>' +
+      '<div class="row"><button type="button" class="btn">Cancel</button><button type="submit" class="btn primary">Download</button></div></form>';
+    document.body.appendChild(bg);
+    var f = bg.querySelector('form'), inp = f.querySelector('input'), err = f.querySelector('.err'), go = f.querySelector('.primary');
+    function close(){ bg.remove(); }
+    f.querySelector('.btn:not(.primary)').onclick = close;
+    bg.addEventListener('click', function(e){ if(e.target === bg) close(); });
+    bg.addEventListener('keydown', function(e){ if(e.key === 'Escape') close(); });
+    setTimeout(function(){ inp.focus(); }, 30);
+    f.onsubmit = function(e){
+      e.preventDefault();
+      var pw = inp.value; if(!pw){ err.textContent = 'Enter the password.'; return; }
+      go.disabled = true; err.textContent = '';
+      pwHash(pw).then(function(h){
+        if(h !== PW_HASH){ err.textContent = 'Wrong password.'; inp.select(); go.disabled = false; return; }
+        var out = build(); if(!out){ close(); return; }
+        go.textContent = 'Preparing…';
+        return Promise.all([loadLib(), out.blob.arrayBuffer()]).then(function(r){
+          return r[0].fromDataAsync(r[1]);
+        }).then(function(wb){ return wb.outputAsync({type:'blob', password:pw}); }).then(function(enc){
+          save(enc, out.file); close();
+        });
+      }).catch(function(){ err.textContent = 'Could not prepare the file. Check the internet and try again.'; go.disabled = false; go.textContent = 'Download'; });
+    };
+  }
+  btn.addEventListener('click', askPw);
   window.pack8PrevExcel = build; // used by the local test only
 })();
 
